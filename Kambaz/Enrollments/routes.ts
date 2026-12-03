@@ -1,29 +1,43 @@
 import EnrollmentsDao from "./dao";
+import CoursesDao from "../Courses/dao";
+import UsersDao from "../Users/dao";
 
-export default function EnrollmentRoutes(app, db) {
-  const dao = EnrollmentsDao(db);
-  const enrollIntoCourse = (req, res) => {
-    const { uid, cid } = req.params;
-    if (req.session["currentUser"]?._id !== uid) {
-      res.sendStatus(403);
-      return;
+export default function EnrollmentRoutes(app) {
+  const dao = EnrollmentsDao();
+  const coursesDao = CoursesDao();
+  const usersDao = UsersDao();
+
+  const enrollUserInCourse = async (req, res) => {
+    let { uid } = req.params;
+    const { cid } = req.params;
+    if (uid === "current") {
+      uid = req.session["currentUser"]?._id;
+      if (!uid) {
+        res.sendStatus(401);
+        return;
+      }
     }
-    if (!db.courses.some((course) => course._id === cid)) {
+    if (!await coursesDao.findCourseById(cid) || !await usersDao.findUserById(uid)) {
       res.sendStatus(404);
       return;
     }
-    dao.enrollUserInCourse(uid, cid);
-    res.sendStatus(200);
+    const status = await dao.enrollUserInCourse(uid, cid);
+    res.send(status);
   };
-  const unenrollFromCourse = (req, res) => {
-    const { uid, cid } = req.params;
-    if (req.session["currentUser"]?._id !== uid) {
-      res.sendStatus(403);
-      return;
+  const unenrollUserFromCourse = async (req, res) => {
+    let { uid } = req.params;
+    const { cid } = req.params;
+    if (uid === "current") {
+      uid = req.session["currentUser"]?._id;
+      if (!uid) {
+        res.sendStatus(401);
+        return;
+      }
     }
-    dao.unenrollUserFromCourse(uid, cid);
-    res.sendStatus(200);
+    const status = await dao.unenrollUserFromCourse(uid, cid);
+    res.send(status);
   };
-  app.post("/api/users/:uid/courses/:cid", enrollIntoCourse);
-  app.delete("/api/users/:uid/courses/:cid", unenrollFromCourse);
+
+  app.post("/api/users/:uid/courses/:cid", enrollUserInCourse);
+  app.delete("/api/users/:uid/courses/:cid", unenrollUserFromCourse);
 }

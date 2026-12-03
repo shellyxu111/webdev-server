@@ -1,51 +1,61 @@
 import UsersDao from "./dao";
 import EnrollmentsDao from "../Enrollments/dao";
 
-export default function PeopleRoutes(app, db) {
-  const users = UsersDao(db);
-  const enrollments = EnrollmentsDao(db);
+export default function PeopleRoutes(app) {
+  const users = UsersDao();
+  const enrollments = EnrollmentsDao();
   const canManage = (req) => {
     const role = req.session["currentUser"]?.role;
     return role === "FACULTY" || role === "ADMIN";
   };
-  const list = (req, res) => {
+  const list = async (req, res) => {
     const { courseId } = req.params;
-    const enrolled = db.users.filter((user) =>
-      db.enrollments.some((item) => item.user === user._id && item.course === courseId),
-    );
-    res.json(enrolled.map(({ password, ...user }) => user));
+    res.json(await enrollments.findUsersForCourse(courseId));
   };
-  const create = (req, res) => {
+  const create = async (req, res) => {
     if (!canManage(req)) {
       res.sendStatus(403);
       return;
     }
-    const { password, ...user } = users.createUser(req.body);
-    enrollments.enrollUserInCourse(user._id, req.params.courseId);
+    const created = await users.createUser({
+      ...req.body,
+      username: req.body.username || `newuser${Date.now()}`,
+      password: req.body.password || "password123",
+    });
+    try {
+      await enrollments.enrollUserInCourse(created._id, req.params.courseId);
+    } catch (error) {
+      await users.deleteUser(created._id);
+      throw error;
+    }
+    const user = await users.findUserById(created._id);
     res.json(user);
   };
-  const update = (req, res) => {
+  const update = async (req, res) => {
     if (!canManage(req)) {
       res.sendStatus(403);
       return;
     }
     const { userId } = req.params;
-    if (!users.findUserById(userId)) {
+    const updates = { ...req.body };
+    delete updates._id;
+    delete updates.password;
+    const status = await users.updateUser(userId, updates);
+    if (!status.matchedCount) {
       res.sendStatus(404);
       return;
     }
-    users.updateUser(userId, req.body);
-    const { password, ...user } = users.findUserById(userId);
+    const user = await users.findUserById(userId);
     res.json(user);
   };
-  const remove = (req, res) => {
+  const remove = async (req, res) => {
     if (!canManage(req)) {
       res.sendStatus(403);
       return;
     }
     const { userId } = req.params;
-    db.users = db.users.filter((user) => user._id !== userId);
-    db.enrollments = db.enrollments.filter((item) => item.user !== userId);
+    await enrollments.unenrollUserFromAllCourses(userId);
+    await users.deleteUser(userId);
     res.sendStatus(200);
   };
   app.get("/api/courses/:courseId/people", list);

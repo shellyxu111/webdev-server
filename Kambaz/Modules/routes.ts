@@ -1,31 +1,42 @@
 import ModulesDao from "./dao";
-export default function ModuleRoutes(app, db) {
-  const dao = ModulesDao(db);
-  const findModulesForCourse = (req, res) => {
+export default function ModuleRoutes(app) {
+  const dao = ModulesDao();
+  const findModulesForCourse = async (req, res) => {
     const { courseId } = req.params;
-    res.json(dao.findModulesForCourse(courseId));
+    const modules = await dao.findModulesForCourse(courseId);
+    res.json(modules);
   };
   app.get("/api/courses/:courseId/modules", findModulesForCourse);
 
-  const createModuleForCourse = (req, res) => {
+  const createModuleForCourse = async (req, res) => {
     const { courseId } = req.params;
-    const courseModule = { ...req.body, course: courseId };
-    const newModule = dao.createModule(courseModule);
-    res.json(newModule);
+    const created = await dao.createModule({
+      ...req.body,
+      course: courseId,
+    });
+    res.json(created);
   };
   app.post("/api/courses/:courseId/modules", createModuleForCourse);
 
-  const deleteModule = (req, res) => {
-    const { moduleId } = req.params;
-    dao.deleteModule(moduleId);
-    res.sendStatus(200);
+  const deleteModule = async (req, res) => {
+    const status = await dao.deleteModule(req.params.moduleId);
+    res.send(status);
   };
   app.delete("/api/modules/:moduleId", deleteModule);
 
-  const updateModule = (req, res) => {
+  const updateModule = async (req, res) => {
     const { moduleId } = req.params;
-    const status = dao.updateModule(moduleId, req.body);
-    res.json(status);
+    const moduleUpdates = { ...req.body };
+    delete moduleUpdates._id;
+    delete moduleUpdates.course;
+    const status = await dao.updateModule(moduleId, moduleUpdates);
+    res.send(status);
   };
   app.put("/api/modules/:moduleId", updateModule);
+
+  const findModuleById = async (req, res) => {
+    const courseModule = await dao.findModuleById(req.params.moduleId);
+    res.json(courseModule);
+  };
+  app.get("/api/modules/:moduleId", findModuleById);
 }
